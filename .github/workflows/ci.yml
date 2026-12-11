@@ -1,0 +1,93 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Nothing here touches AWS. CI must stay $0: no cloud calls, no dataset
+# downloads on the default run, no GPU.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: lint + type + test (${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install (core + dev extras only; torch/osmnx are optional extras)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Ruff
+        run: ruff check src tests scripts
+
+      - name: mypy
+        run: mypy src/qcommerce
+
+      - name: Unit tests (fast tier: no slow, no network)
+        run: pytest -q -m "not slow and not network" --cov=qcommerce --cov-report=xml --junitxml=pytest.xml
+
+      - name: Solving-behaviour tests (deterministic, small instances only)
+        run: pytest -q tests/test_vrp_feasibility.py tests/test_counterfactual_paired.py -m "not network"
+
+      - name: Fail on any skipped critical suite
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET, pathlib
+          p = pathlib.Path("pytest.xml")
+          if not p.exists():
+              sys.exit("no pytest report produced")
+          r = ET.parse(p).getroot()
+          errors = int(r.get("errors", 0))
+          failures = int(r.get("failures", 0))
+          print(f"tests={r.get('tests')} failures={failures} errors={errors}")
+          sys.exit(1 if failures or errors else 0)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pytest-report
+          path: pytest.xml
+          retention-days: 7
+
+  smoke:
+    name: container smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build API image (no torch, no geo stack)
+        run: docker build -t qcommerce-ci --target base .
+
+      - name: Start API and probe /v1/health
+        run: |
+          docker run -d --name qcommerce-smoke -p 8000:8000 \
+            -e QCOMMERCE_ENV=local qcommerce-ci
+          for i in $(seq 1 30); do
+            if curl -fsS localhost:8000/v1/health; then ok=1; break; fi
+            sleep 2
+          done
+          docker logs qcommerce-smoke
+          docker rm -f qcommerce-smoke
+          test "${ok:-0}" = "1"

@@ -1,0 +1,70 @@
+# Local substitute for the whole AWS serving surface. Everything here runs on
+# your machine for $0. Set QCOMMERCE_ENV=aws and point ArtifactStore at real
+# S3/DynamoDB only when you deliberately opt in to the credit-based free plan.
+name: qcommerce-demand-routing
+
+x-common: &common
+  env_file: [.env]
+  environment:
+    QCOMMERCE_ENV: local
+    QCOMMERCE_DATA_DIR: /data
+    QCOMMERCE_OUT_DIR: /out
+    MINIO_ENDPOINT: http://minio:9000
+    REDIS_URL: redis://redis:6379/0
+  volumes:
+    - ./data:/data
+    - ./out:/out
+  cpus: "2.0"
+  mem_limit: 4g
+  restart: "no"
+
+services:
+  api:
+    <<: *common
+    build:
+      context: .
+      target: base
+    ports: ["8000:8000"]
+    depends_on: [minio]
+
+  # Nightly batch: backtest -> reconcile -> route -> simulate -> report.
+  # Replaces SageMaker training and any always-on EC2 worker.
+  batch:
+    <<: *common
+    build:
+      context: .
+      target: batch
+      args:
+        INSTALL_DEEP: "1"
+        INSTALL_GEO: "1"
+    command: ["run-all", "--dataset", "favorita", "--origins", "56"]
+    depends_on: [minio]
+
+  # Stand-in for S3. Upgrade path: create one private bucket, upload the same
+  # artifact layout, flip ArtifactStore backend in api/app.py.
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: qcommerce
+      MINIO_ROOT_PASSWORD: qcommerce-local-only
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [minio-data:/data]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Stand-in for SQS (job queue between batch and api).
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  minio-data:
