@@ -89,8 +89,8 @@ def expected_short(mean: float, sd: float, level: float) -> float:
 
 
 def plan_replenishment(
-    forecast_rows: "object",
-    on_hand: "object | None" = None,
+    forecast_rows: object,
+    on_hand: object | None = None,
     costs: CostModel | None = None,
     fallback_cv: float = 0.25,
 ) -> list[ReplenishmentLine]:

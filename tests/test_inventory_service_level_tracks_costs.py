@@ -53,8 +53,8 @@ def test_missing_quantile_columns_fall_back_instead_of_ordering_zero() -> None:
     """A NaN dispersion must not become a zero order: that is a strawman generator."""
     rows = pd.DataFrame({"series_id": ["a", "b"], "ds": ["2024-06-01", "2024-06-01"], "yhat": [50.0, 80.0]})
     lines = plan_replenishment(rows, costs=CostModel())
-    assert all(math.isfinite(l.order_qty) and l.order_qty > 0 for l in lines)
-    assert {l.dispersion_source for l in lines} == {"cv_fallback"}
+    assert all(math.isfinite(lbl.order_qty) and lbl.order_qty > 0 for lbl in lines)
+    assert {lbl.dispersion_source for lbl in lines} == {"cv_fallback"}
 
 
 def test_upper_quantile_sets_the_level_when_present() -> None:

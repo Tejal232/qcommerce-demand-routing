@@ -127,14 +127,14 @@ RECONCILERS = {
 
 
 def reconcile_frame(
-    forecasts: "object",
+    forecasts: object,
     S: Array,
     leaf_col_of_series: dict[str, int],
     reconciler: str = "min_trace",
     residual_var: Array | None = None,
     node_labels: list[str] | None = None,
     clip_negative: bool = True,
-) -> "object":
+) -> object:
     """Apply a reconciler to a long forecast frame, one vector per origin (and quantile).
 
     Args:

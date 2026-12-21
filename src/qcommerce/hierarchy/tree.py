@@ -106,7 +106,7 @@ def aggregate_panel(panel: pd.DataFrame, hierarchy: Hierarchy, value_col: str = 
     keymap = hierarchy.leaf_to_column()
     labels = hierarchy.node_labels()
     rows: list[pd.DataFrame] = []
-    for i, node in enumerate(hierarchy.nodes):
+    for i, _node in enumerate(hierarchy.nodes):
         col = hierarchy.S[i]
         members = [sid for sid, j in keymap.items() if col[j] == 1.0]
         if not members:
@@ -117,7 +117,6 @@ def aggregate_panel(panel: pd.DataFrame, hierarchy: Hierarchy, value_col: str = 
         rows.append(agg)
     if not rows:
         return pd.DataFrame(columns=["node", "ds", "y"])
-    del leaf_meta  # metadata retained on the Hierarchy for the caller's slices
     return pd.concat(rows, ignore_index=True)
 
 

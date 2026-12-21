@@ -50,13 +50,13 @@ markers = [
 ]
 
 [tool.ruff]
-line-length = 100
+line-length = 120
 target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM", "ANN"]
-ignore = ["ANN401", "E501"]
+select = ["E", "F", "I", "UP", "B", "SIM", "C4"]
+ignore = ["ANN401", "E501", "B008", "SIM108"]
 
 [tool.mypy]
 python_version = "3.11"

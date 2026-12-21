@@ -15,7 +15,6 @@ import numpy as np
 import pandas as pd
 
 from qcommerce.config import get_settings
-from qcommerce.forecast import metrics
 from qcommerce.forecast.features import build_features, origins
 from qcommerce.forecast.gbm import GBMForecaster
 from qcommerce.forecast.naive import naive_from_panel

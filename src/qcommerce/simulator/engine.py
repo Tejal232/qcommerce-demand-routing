@@ -12,15 +12,15 @@ cadence. Those are the sim-to-real gap named in docs/evaluation-plan.md.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 import numpy as np
 import pandas as pd
 
 from qcommerce.config import CostModel, get_settings
-from qcommerce.simulator.policies import Policy
 from qcommerce.schemas import ArmResult, DailyOutcome
+from qcommerce.simulator.policies import Policy
 
 # Dispatcher: (day, orders_with_coords) -> (minutes, distance_m, completed, infeasible)
 Dispatcher = Callable[[pd.Timestamp, list[dict]], tuple[float, float, int, int]]
@@ -63,7 +63,7 @@ def simple_zone_dispatch(day: pd.Timestamp, orders: list[dict], speed_kmh: float
 def run_arm(
     arm: str,
     policy: Policy,
-    oracle: "object",
+    oracle: object,
     panel: pd.DataFrame,
     days: list[pd.Timestamp],
     nodes: list[str],
@@ -95,7 +95,7 @@ def run_arm(
         if not {"node", "x", "y"}.issubset(c2.columns):
             raise ValueError("coords frame needs columns: node, x, y")
         pos = {str(t.node): (float(t.x), float(t.y)) for t in c2.itertuples(index=False)}
-    state = EngineState(on_hand={n: 0.0 for n in nodes})
+    state = EngineState(on_hand=dict.fromkeys(nodes, 0.0))
     outcomes: list[DailyOutcome] = []
     panel = panel.copy()
     panel["ds"] = pd.to_datetime(panel["ds"])

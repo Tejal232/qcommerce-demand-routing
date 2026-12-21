@@ -99,7 +99,7 @@ def build_features(
     # Last-observed value per series becomes the static carry-forward column the
     # multi-step forecasters consume at inference time.
     last = feats.sort_values("ds").groupby("series_id").tail(1).set_index("series_id")
-    carry = last[["y"] + [f"lag_{l}" for l in LAGS if f"lag_{l}" in last.columns]].rename(
+    carry = last[["y"] + [f"lag_{lag}" for lag in LAGS if f"lag_{lag}" in last.columns]].rename(
         columns={"y": "y_last"}
     )
     train = feats.merge(carry, on="series_id", how="left", suffixes=("", "_carry"))

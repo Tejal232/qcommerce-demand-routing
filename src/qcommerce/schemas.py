@@ -9,13 +9,13 @@ the way into the API response instead of living only in the README.
 from __future__ import annotations
 
 from datetime import date
-from enum import Enum
+from enum import StrEnum
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-class Basis(str, Enum):
+class Basis(StrEnum):
     """Evidence class for a number. See docs/evaluation-plan.md section 1."""
 
     MEASURED = "measured"                    # computed against realised outcomes

@@ -9,9 +9,8 @@ never a source of a published figure.
 from __future__ import annotations
 
 import json
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 import pandas as pd
@@ -20,7 +19,7 @@ import typer
 app = typer.Typer(add_completion=False, help="Demand forecasting + routing counterfactual pipeline")
 
 
-def _load_panel(panel: Optional[Path], demo: bool) -> pd.DataFrame:
+def _load_panel(panel: Path | None, demo: bool) -> pd.DataFrame:
     if panel is not None and Path(panel).exists():
         df = pd.read_parquet(panel) if str(panel).endswith(".parquet") else pd.read_csv(panel)
         df["ds"] = pd.to_datetime(df["ds"])
@@ -37,7 +36,7 @@ def _load_panel(panel: Optional[Path], demo: bool) -> pd.DataFrame:
 
 
 @app.command()
-def audit(panel: Optional[Path] = typer.Option(None), demo: bool = typer.Option(False)) -> None:
+def audit(panel: Path | None = typer.Option(None), demo: bool = typer.Option(False)) -> None:
     """Data-quality audit: gaps, negatives, duplicates, intermittency, coverage counts."""
     df = _load_panel(panel, demo)
     g = df.groupby("series_id")["y"]
@@ -62,7 +61,7 @@ def audit(panel: Optional[Path] = typer.Option(None), demo: bool = typer.Option(
 @app.command()
 def backtest(
     model: str = typer.Option("naive", help="naive|gbm"),
-    panel: Optional[Path] = typer.Option(None),
+    panel: Path | None = typer.Option(None),
     demo: bool = typer.Option(False),
     origins: int = typer.Option(8, help="rolling origins; the reported protocol uses 56"),
 ) -> None:
@@ -80,7 +79,7 @@ def backtest(
 
 
 @app.command()
-def reconcile(panel: Optional[Path] = typer.Option(None), demo: bool = typer.Option(False)) -> None:
+def reconcile(panel: Path | None = typer.Option(None), demo: bool = typer.Option(False)) -> None:
     """Build the hierarchy, reconcile a naive forecast, and report coherence."""
     from qcommerce.hierarchy import build_hierarchy, check_strict, incoherence, ols_reconcile
 
@@ -159,7 +158,7 @@ def benchmark(instance_dir: Path = typer.Option(Path("data/instances")), limit: 
 
 @app.command()
 def simulate(
-    panel: Optional[Path] = typer.Option(None),
+    panel: Path | None = typer.Option(None),
     demo: bool = typer.Option(False),
     days: int = typer.Option(56, help="evaluated days; keep at the README protocol value for reports"),
 ) -> None:

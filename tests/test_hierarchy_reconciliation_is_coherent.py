@@ -119,3 +119,30 @@ def test_reconcile_frame_clips_negatives_and_records_it(small_meta) -> None:
 def test_build_hierarchy_rejects_missing_level_columns(small_meta) -> None:
     with pytest.raises(KeyError):
         build_hierarchy(small_meta, levels=["region", "district"])
+
+
+def test_aggregate_panel_rolls_leaf_demand_up_to_every_node(small_meta) -> None:
+    """Regression: aggregate_panel referenced an undefined name and raised
+    UnboundLocalError on every non-empty input, which no test exercised."""
+    import pandas as pd
+
+    from qcommerce.hierarchy import aggregate_panel
+
+    days = list(pd.date_range("2026-01-01", periods=2))
+    panel = pd.DataFrame(
+        {
+            "series_id": [sid for sid in "abcd" for _ in days],
+            "ds": days * 4,
+            "y": [1.0, 10.0, 2.0, 20.0, 3.0, 30.0, 4.0, 40.0],
+        }
+    )
+    h = build_hierarchy(small_meta, levels=["region", "city", "store_id"])
+    out = aggregate_panel(panel, h)
+
+    assert not out.empty
+    assert set(out.columns) >= {"node", "ds", "y"}
+    day_one = out[out["ds"] == pd.Timestamp("2026-01-01")].set_index("node")["y"]
+    assert day_one["R1"] == 3.0, "region R1 must equal a+b"
+    assert day_one["R2"] == 7.0, "region R2 must equal c+d"
+    root = h.node_labels()[0]
+    assert day_one[root] == 10.0, "root must equal the sum of all leaves"
