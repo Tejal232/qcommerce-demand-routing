@@ -65,6 +65,29 @@ def _score_frame(pred: pd.DataFrame, actual: pd.DataFrame, scale: pd.Series, sp:
     return out.reset_index()
 
 
+def _issue_frame(train: pd.DataFrame, horizon: int) -> pd.DataFrame:
+    """Each series' last origin-safe feature row, replicated forward across the horizon.
+
+    ``predict_frame`` scores whatever dates the frame carries. Handing it the training
+    frame therefore put every prediction on an in-sample day, and the inner join against
+    held-out targets in ``_score_frame`` returned nothing: the whole gbm arm vanished from
+    the leaderboard instead of losing on accuracy. Dating the tail row forward fixes the
+    join without reading a post-origin value -- lags stay frozen at their origin values,
+    which is a flat-path approximation of the direct multi-horizon design and is reported
+    as a limitation, not as a trained ``horizon_step`` response.
+    """
+    frames: list[pd.DataFrame] = []
+    for _sid, grp in train.sort_values("ds").groupby("series_id", sort=False):
+        dates = pd.date_range(pd.Timestamp(grp["ds"].max()) + pd.Timedelta(days=1), periods=horizon, freq="D")
+        issued = pd.concat([grp.tail(1)] * horizon, ignore_index=True)
+        issued["ds"] = dates
+        issued["horizon_step"] = np.arange(1, horizon + 1)
+        frames.append(issued)
+    if not frames:
+        return train.iloc[0:0]
+    return pd.concat(frames, ignore_index=True)
+
+
 def run_backtest(
     panel: pd.DataFrame,
     first_origin: date,
@@ -134,9 +157,7 @@ def run_backtest(
         if "gbm" in models:
             if fitted is None or i % refit_every == 0:
                 fitted = GBMForecaster(quantiles=s.quantiles, seed=s.seed).fit(train)
-            base = fitted.predict_frame(train)
-            # Multi-step issuance: take the last row per series (horizon_step grid
-            # is produced by the caller's expand step; see scripts/backtest.py).
+            base = fitted.predict_frame(_issue_frame(train, horizon))
             yhat = base.rename(columns={f"q_{s.quantiles[0]}": "yhat"})[["series_id", "ds", "yhat"]]
             rows = _score_frame(yhat, actual, scale, s.seasonal_period)
             if not rows.empty:

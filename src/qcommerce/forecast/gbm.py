@@ -1,8 +1,12 @@
 """Global gradient-boosted forecaster (LightGBM, scikit-learn fallback).
 
-Strategy: one global model per quantile level, across all series, with
-``horizon_step`` as a regressor so a single fit produces the whole 14-day path
-(direct multi-horizon via pooling rather than 14 separate heads).
+Strategy: one global model per quantile level, fitted across all series on
+origin-safe lag/rolling/calendar features. ``predict_frame`` scores whichever dates
+the frame it is given carries, so the issued path comes from the caller
+(:func:`qcommerce.forecast.backtest._issue_frame`): the last pre-origin row per
+series, replicated over the horizon. ``horizon_step`` is carried through the frame
+for the direct multi-horizon training the deep model implements; the tree model
+does not train on it yet, so its forecast path is flat rather than decaying.
 
 Why this is the workhorse: it trains in minutes on CPU, needs no GPU budget, and
 is the strongest published-class performer on daily retail panels with engineered
@@ -68,8 +72,16 @@ class GBMForecaster:
         Drops rows with missing lag/rolling values (series younger than the
         longest window) instead of imputing, so short histories fall back to the
         naive model rather than a silently biased one.
+
+        Panel metadata reaches ``train`` as object dtype (``store_id``, ``city``,
+        ``region``, ``family``), so only numeric columns become features: no
+        encoding is applied here and a covariate has to be numeric to count.
         """
-        feats = [c for c in train.columns if c not in {target, "series_id", "ds", "y_last"}]
+        feats = [
+            c
+            for c in train.columns
+            if c not in {target, "series_id", "ds", "y_last"} and pd.api.types.is_numeric_dtype(train[c])
+        ]
         self.feature_names = feats
         self.models = {}
         for q in self.quantiles:
