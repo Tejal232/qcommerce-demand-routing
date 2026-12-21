@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 try:  # pydantic-settings is optional at import time so the CI image can boot.
     from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -65,6 +65,12 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         env_prefix="QCOMMERCE_",
+        # Without this the QCOMMERCE_COST__* overrides in .env.example are silently
+        # dropped, because `cost` is a nested model rather than a flat field.
+        env_nested_delimiter="__",
+        # Complex fields arrive as plain strings so _split_csv below can accept the
+        # comma-separated form .env.example documents instead of requiring JSON.
+        enable_decoding=False,
         extra="ignore",
     )
 
@@ -105,6 +111,14 @@ class Settings(BaseSettings):
     s3_bucket: str | None = None
     s3_prefix: str = "qcommerce/plans"
     dynamo_table: str | None = None
+
+    @field_validator("quantiles", "dataset_slugs", mode="before")
+    @classmethod
+    def _split_csv(cls, value: object) -> object:
+        """Accept the comma-separated form documented in .env.example."""
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
+        return value
 
     @property
     def is_local(self) -> bool:
